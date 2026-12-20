@@ -1,0 +1,116 @@
+name: Build & Publish Harmonoid APT Repository
+
+on:
+  schedule:
+    # Se ejecuta todos los días a las 06:00 UTC
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      force_rebuild:
+        description: 'Forzar reconstrucción aunque no haya nueva versión'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apt:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check latest Harmonoid release vs published version
+        id: check_version
+        run: |
+          LATEST_JSON=$(curl -fsSL -H "Accept: application/vnd.github+json" https://github.com)
+          LATEST_TAG=$(echo "$LATEST_JSON" | jq -r '.tag_name')
+          DEB_URL=$(echo "$LATEST_JSON" | jq -r '.assets[] | select(.name | endswith(".deb") and (contains("amd64") or contains("x86_64"))) | .browser_download_url' | head -n 1)
+          DEB_NAME=$(basename "$DEB_URL")
+
+          if [ -z "$DEB_URL" ] || [ "$DEB_URL" = "null" ]; then
+            echo "No se encontró ningún paquete .deb amd64/x86_64 en el último release."
+            exit 1
+          fi
+
+          PUBLISHED_TAG=$(curl -fsSL "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/version.txt" 2>/dev/null || echo "none")
+
+          echo "Última versión en Harmonoid: $LATEST_TAG ($DEB_NAME)"
+          echo "Versión publicada actualmente: $PUBLISHED_TAG"
+
+          echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
+          echo "deb_url=$DEB_URL" >> "$GITHUB_OUTPUT"
+          echo "deb_name=$DEB_NAME" >> "$GITHUB_OUTPUT"
+
+          if [ "$LATEST_TAG" != "$PUBLISHED_TAG" ] || [ "${{ github.event.inputs.force_rebuild }}" = "true" ]; then
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install APT repository tools
+        if: steps.check_version.outputs.should_build == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils dpkg-dev gnupg
+
+      - name: Import GPG private key
+        if: steps.check_version.outputs.should_build == 'true'
+        run: |
+          echo "${{ secrets.GPG_PRIVATE_KEY }}" | gpg --batch --import
+          KEY_FPR=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')
+          echo "KEY_FPR=$KEY_FPR" >> "$GITHUB_ENV"
+
+      - name: Download official .deb and build APT structure
+        if: steps.check_version.outputs.should_build == 'true'
+        run: |
+          mkdir -p repo/pool/main/h/harmonoid
+          mkdir -p repo/dists/stable/main/binary-amd64
+
+          curl -fL "${{ steps.check_version.outputs.deb_url }}" -o "repo/pool/main/h/harmonoid/${{ steps.check_version.outputs.deb_name }}"
+
+          cd repo
+          apt-ftparchive packages pool/main > dists/stable/main/binary-amd64/Packages
+          gzip -9c dists/stable/main/binary-amd64/Packages > dists/stable/main/binary-amd64/Packages.gz
+
+          cat << RELEASE_CONF > /tmp/apt-release.conf
+          APT::FTPArchive::Release::Origin "Harmonoid Unofficial APT";
+          APT::FTPArchive::Release::Label "Harmonoid APT Repository";
+          APT::FTPArchive::Release::Suite "stable";
+          APT::FTPArchive::Release::Codename "stable";
+          APT::FTPArchive::Release::Architectures "amd64";
+          APT::FTPArchive::Release::Components "main";
+          APT::FTPArchive::Release::Description "Unofficial signed APT repository for Harmonoid";
+          RELEASE_CONF
+
+          apt-ftparchive -c /tmp/apt-release.conf release dists/stable > dists/stable/Release
+
+          gpg --batch --yes --default-key "$KEY_FPR" -abs -o dists/stable/Release.gpg dists/stable/Release
+          gpg --batch --yes --default-key "$KEY_FPR" --clearsign -o dists/stable/InRelease dists/stable/Release
+
+          cp ../keys/harmonoid-archive-keyring.asc ./harmonoid-archive-keyring.asc
+          gpg --dearmor < ../keys/harmonoid-archive-keyring.asc > ./harmonoid-archive-keyring.gpg
+          echo "${{ steps.check_version.outputs.latest_tag }}" > ./version.txt
+
+          cat << SOURCES_FILE > ./harmonoid.sources
+          Types: deb
+          URIs: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          Suites: stable
+          Components: main
+          Architectures: amd64
+          Signed-By: /etc/apt/keyrings/harmonoid-archive-keyring.gpg
+          SOURCES_FILE
+
+      - name: Deploy to GitHub Pages (orphan commit, zero bloat)
+        if: steps.check_version.outputs.should_build == 'true'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./repo
+          force_orphan: true
+          commit_message: "chore(apt): publicar Harmonoid ${{ steps.check_version.outputs.latest_tag }}"
