@@ -27,8 +27,10 @@ jobs:
 
       - name: Check latest Harmonoid release vs published version
         id: check_version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          LATEST_JSON=$(curl -fsSL -H "Accept: application/vnd.github+json" https://github.com)
+          LATEST_JSON=$(gh api repos/harmonoid/harmonoid/releases/latest)
           LATEST_TAG=$(echo "$LATEST_JSON" | jq -r '.tag_name')
           DEB_URL=$(echo "$LATEST_JSON" | jq -r '.assets[] | select(.name | endswith(".deb") and (contains("amd64") or contains("x86_64"))) | .browser_download_url' | head -n 1)
           DEB_NAME=$(basename "$DEB_URL")
