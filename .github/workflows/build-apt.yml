@@ -16,7 +16,9 @@ on:
           - 'true'
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
 
 jobs:
   build-apt:
@@ -109,11 +111,13 @@ jobs:
           Signed-By: /etc/apt/keyrings/harmonoid-archive-keyring.gpg
           SOURCES_FILE
 
-      - name: Deploy to GitHub Pages (orphan commit, zero bloat)
+      - name: Upload Pages artifact
         if: steps.check_version.outputs.should_build == 'true'
-        uses: peaceiris/actions-gh-pages@v4
+        uses: actions/upload-pages-artifact@v3
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./repo
-          force_orphan: true
-          commit_message: "chore(apt): publicar Harmonoid ${{ steps.check_version.outputs.latest_tag }}"
+          path: ./repo
+
+      - name: Deploy to GitHub Pages
+        if: steps.check_version.outputs.should_build == 'true'
+        id: deployment
+        uses: actions/deploy-pages@v4
