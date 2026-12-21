@@ -1,4 +1,4 @@
-name: Build & Publish Harmonoid APT Repository
+name: Build & Publish Harmonoid APT and YUM Repository
 
 on:
   schedule:
