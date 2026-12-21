@@ -26,11 +26,11 @@ Repositorio comunitario, automatizado y firmado con GPG en formatos **APT** (`.d
 1. **Importar la llave pública GPG y añadir la fuente del repositorio (formato DEB822):**
    ```bash
    BASE="https://luiscas24.github.io"
-   REPO="\$BASE/harmonoid-repo"
+   REPO="$BASE/harmonoid-repo"
 
    sudo mkdir -p /etc/apt/keyrings
-   curl -fsSL "\$REPO/harmonoid-archive-keyring.gpg" | sudo tee /etc/apt/keyrings/harmonoid-archive-keyring.gpg > /dev/null
-   curl -fsSL "\$REPO/harmonoid.sources" | sudo tee /etc/apt/sources.list.d/harmonoid.sources > /dev/null
+   curl -fsSL "$REPO/harmonoid-archive-keyring.gpg" | sudo tee /etc/apt/keyrings/harmonoid-archive-keyring.gpg > /dev/null
+   curl -fsSL "$REPO/harmonoid.sources" | sudo tee /etc/apt/sources.list.d/harmonoid.sources > /dev/null
    ```
 
 2. **Actualizar índices e instalar Harmonoid:**
@@ -46,9 +46,9 @@ Repositorio comunitario, automatizado y firmado con GPG en formatos **APT** (`.d
 1. **Añadir la configuración del repositorio firmado:**
    ```bash
    BASE="https://luiscas24.github.io"
-   REPO="\$BASE/harmonoid-repo"
+   REPO="$BASE/harmonoid-repo"
 
-   sudo curl -fsSL "\$REPO/harmonoid.repo" -o /etc/yum.repos.d/harmonoid.repo
+   sudo curl -fsSL "$REPO/harmonoid.repo" -o /etc/yum.repos.d/harmonoid.repo
    ```
 
 2. **Instalar Harmonoid (DNF te pedirá confirmar la llave GPG en el primer uso):**

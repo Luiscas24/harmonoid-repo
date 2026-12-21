@@ -26,11 +26,11 @@ Unofficial, automated, and GPG-signed **APT** (`.deb`) and **YUM/DNF** (`.rpm`) 
 1. **Import the GPG public key and add the repository source (DEB822 format):**
    ```bash
    BASE="https://luiscas24.github.io"
-   REPO="\$BASE/harmonoid-repo"
+   REPO="$BASE/harmonoid-repo"
 
    sudo mkdir -p /etc/apt/keyrings
-   curl -fsSL "\$REPO/harmonoid-archive-keyring.gpg" | sudo tee /etc/apt/keyrings/harmonoid-archive-keyring.gpg > /dev/null
-   curl -fsSL "\$REPO/harmonoid.sources" | sudo tee /etc/apt/sources.list.d/harmonoid.sources > /dev/null
+   curl -fsSL "$REPO/harmonoid-archive-keyring.gpg" | sudo tee /etc/apt/keyrings/harmonoid-archive-keyring.gpg > /dev/null
+   curl -fsSL "$REPO/harmonoid.sources" | sudo tee /etc/apt/sources.list.d/harmonoid.sources > /dev/null
    ```
 
 2. **Update package lists and install Harmonoid:**
@@ -46,9 +46,9 @@ Unofficial, automated, and GPG-signed **APT** (`.deb`) and **YUM/DNF** (`.rpm`) 
 1. **Add the signed repository configuration:**
    ```bash
    BASE="https://luiscas24.github.io"
-   REPO="\$BASE/harmonoid-repo"
+   REPO="$BASE/harmonoid-repo"
 
-   sudo curl -fsSL "\$REPO/harmonoid.repo" -o /etc/yum.repos.d/harmonoid.repo
+   sudo curl -fsSL "$REPO/harmonoid.repo" -o /etc/yum.repos.d/harmonoid.repo
    ```
 
 2. **Install Harmonoid (DNF will prompt to accept the GPG key on first run):**
