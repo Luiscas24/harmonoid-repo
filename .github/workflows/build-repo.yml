@@ -201,7 +201,7 @@ jobs:
           from datetime import datetime, timezone
 
           root_dir = "repo"
-          base_url_path = "/harmonoid-apt"
+          base_url_path = "/" + os.environ["GITHUB_REPOSITORY"].split("/")[1]
 
           def format_size(size):
               for unit in ["", "K", "M", "G"]:
