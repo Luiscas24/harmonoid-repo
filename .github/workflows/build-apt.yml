@@ -98,6 +98,12 @@ jobs:
           apt-ftparchive packages pool/main/h/harmonoid/amd64 > dists/stable/main/binary-amd64/Packages
           gzip -9c dists/stable/main/binary-amd64/Packages > dists/stable/main/binary-amd64/Packages.gz
 
+          # Reempaquetar el control del .deb de arm64 corrigiendo Architecture: amd64 -> arm64
+          dpkg-deb -R "pool/main/h/harmonoid/arm64/${{ steps.check_version.outputs.deb_arm64_name }}" /tmp/arm64-pkg
+          sed -i 's/^Architecture: amd64/Architecture: arm64/' /tmp/arm64-pkg/DEBIAN/control
+          dpkg-deb -b /tmp/arm64-pkg "pool/main/h/harmonoid/arm64/${{ steps.check_version.outputs.deb_arm64_name }}"
+          rm -rf /tmp/arm64-pkg
+          
           apt-ftparchive packages pool/main/h/harmonoid/arm64 > dists/stable/main/binary-arm64/Packages
           gzip -9c dists/stable/main/binary-arm64/Packages > dists/stable/main/binary-arm64/Packages.gz
 
