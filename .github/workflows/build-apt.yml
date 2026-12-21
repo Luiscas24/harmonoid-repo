@@ -103,7 +103,7 @@ jobs:
           sed -i 's/^Architecture: amd64/Architecture: arm64/' /tmp/arm64-pkg/DEBIAN/control
           dpkg-deb -b /tmp/arm64-pkg "pool/main/h/harmonoid/arm64/${{ steps.check_version.outputs.deb_arm64_name }}"
           rm -rf /tmp/arm64-pkg
-          
+
           apt-ftparchive packages pool/main/h/harmonoid/arm64 > dists/stable/main/binary-arm64/Packages
           gzip -9c dists/stable/main/binary-arm64/Packages > dists/stable/main/binary-arm64/Packages.gz
 
@@ -136,6 +136,61 @@ jobs:
           Architectures: amd64 arm64
           Signed-By: /etc/apt/keyrings/harmonoid-archive-keyring.gpg
           SOURCES_FILE
+
+      - name: Generate directory listing (ftp.debian style)
+        if: steps.check_version.outputs.should_build == 'true'
+        run: |
+          python3 - << 'EOF'
+          import os, html
+          from datetime import datetime, timezone
+
+          root_dir = "repo"
+          base_url_path = "/harmonoid-apt"
+
+          def format_size(size):
+              for unit in ["", "K", "M", "G"]:
+                  if size < 1024:
+                      return f"{size:.0f}{unit}" if unit == "" else f"{size:.1f}{unit}"
+                  size /= 1024
+              return f"{size:.1f}T"
+
+          for current_root, dirs, files in os.walk(root_dir):
+              dirs.sort()
+              files = sorted(f for f in files if f != "index.html")
+              rel_path = os.path.relpath(current_root, root_dir)
+              display_path = base_url_path + ("/" if rel_path == "." else f"/{rel_path}/")
+
+              rows = []
+              if rel_path != ".":
+                  rows.append('<a href="../">../</a>')
+
+              for d in dirs:
+                  stat = os.stat(os.path.join(current_root, d))
+                  mtime = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).strftime("%d-%b-%Y %H:%M")
+                  name = html.escape(d) + "/"
+                  rows.append(f'<a href="{name}">{name:<50}</a> {mtime}                   -')
+
+              for f in files:
+                  full_path = os.path.join(current_root, f)
+                  stat = os.stat(full_path)
+                  mtime = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).strftime("%d-%b-%Y %H:%M")
+                  size_str = format_size(stat.st_size)
+                  name = html.escape(f)
+                  pad = " " * max(1, 51 - len(f))
+                  rows.append(f'<a href="{name}">{name}</a>{pad}{mtime}{size_str:>20}')
+
+              page = f"""<!DOCTYPE html>
+          <html>
+          <head><meta charset="utf-8"><title>Index of {display_path}</title></head>
+          <body bgcolor="white">
+          <h1>Index of {display_path}</h1><hr><pre>{chr(10).join(rows)}</pre><hr>
+          </body>
+          </html>"""
+
+              with open(os.path.join(current_root, "index.html"), "w", encoding="utf-8") as out:
+                  out.write(page)
+          EOF
+
 
       - name: Upload Pages artifact
         if: steps.check_version.outputs.should_build == 'true'
