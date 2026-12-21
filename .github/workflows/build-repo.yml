@@ -149,6 +149,7 @@ jobs:
           REPO_NAME="${GITHUB_REPOSITORY#*/}"
 
           cat << SOURCES_FILE > ./harmonoid.sources
+          X-Repolib-Name: Harmonoid
           Types: deb
           URIs: https://${{ github.repository_owner }}.github.io/${REPO_NAME}
           Suites: stable
