@@ -30,7 +30,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          LATEST_JSON=$(gh api repos/harmonoid/harmonoid/releases/latest)
+          LATEST_JSON=$(gh api repos/alexmercerind2/harmonoid-releases/releases/latest)
           LATEST_TAG=$(echo "$LATEST_JSON" | jq -r '.tag_name')
           DEB_URL=$(echo "$LATEST_JSON" | jq -r '.assets[] | select(.name | endswith(".deb") and (contains("amd64") or contains("x86_64"))) | .browser_download_url' | head -n 1)
           DEB_NAME=$(basename "$DEB_URL")
@@ -40,7 +40,8 @@ jobs:
             exit 1
           fi
 
-          PUBLISHED_TAG=$(curl -fsSL "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/version.txt" 2>/dev/null || echo "none")
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          PUBLISHED_TAG=$(curl -fsSL "https://${{ github.repository_owner }}.github.io/${REPO_NAME}/version.txt" 2>/dev/null || echo "none")
 
           echo "Última versión en Harmonoid: $LATEST_TAG ($DEB_NAME)"
           echo "Versión publicada actualmente: $PUBLISHED_TAG"
