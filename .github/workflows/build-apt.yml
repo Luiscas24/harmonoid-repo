@@ -34,23 +34,33 @@ jobs:
         run: |
           LATEST_JSON=$(gh api repos/alexmercerind2/harmonoid-releases/releases/latest)
           LATEST_TAG=$(echo "$LATEST_JSON" | jq -r '.tag_name')
-          DEB_URL=$(echo "$LATEST_JSON" | jq -r '.assets[] | select(.name | endswith(".deb") and (contains("amd64") or contains("x86_64"))) | .browser_download_url' | head -n 1)
-          DEB_NAME=$(basename "$DEB_URL")
+                    DEB_AMD64_URL=$(echo "$LATEST_JSON" | jq -r '.assets[] | select(.name | endswith(".deb") and (contains("amd64") or contains("x86_64"))) | .browser_download_url' | head -n 1)
+          DEB_ARM64_URL=$(echo "$LATEST_JSON" | jq -r '.assets[] | select(.name | endswith(".deb") and (contains("arm64") or contains("aarch64"))) | .browser_download_url' | head -n 1)
 
-          if [ -z "$DEB_URL" ] || [ "$DEB_URL" = "null" ]; then
+          if [ -z "$DEB_AMD64_URL" ] || [ "$DEB_AMD64_URL" = "null" ]; then
             echo "No se encontró ningún paquete .deb amd64/x86_64 en el último release."
             exit 1
           fi
 
+          if [ -z "$DEB_ARM64_URL" ] || [ "$DEB_ARM64_URL" = "null" ]; then
+            echo "No se encontró ningún paquete .deb arm64/aarch64 en el último release."
+            exit 1
+          fi
+
+          DEB_AMD64_NAME=$(basename "$DEB_AMD64_URL")
+          DEB_ARM64_NAME=$(basename "$DEB_ARM64_URL")
+
           REPO_NAME="${GITHUB_REPOSITORY#*/}"
           PUBLISHED_TAG=$(curl -fsSL "https://${{ github.repository_owner }}.github.io/${REPO_NAME}/version.txt" 2>/dev/null || echo "none")
 
-          echo "Última versión en Harmonoid: $LATEST_TAG ($DEB_NAME)"
+          echo "Última versión en Harmonoid: $LATEST_TAG ($DEB_AMD64_NAME y $DEB_ARM64_NAME)"
           echo "Versión publicada actualmente: $PUBLISHED_TAG"
 
           echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
-          echo "deb_url=$DEB_URL" >> "$GITHUB_OUTPUT"
-          echo "deb_name=$DEB_NAME" >> "$GITHUB_OUTPUT"
+          echo "deb_amd64_url=$DEB_AMD64_URL" >> "$GITHUB_OUTPUT"
+          echo "deb_amd64_name=$DEB_AMD64_NAME" >> "$GITHUB_OUTPUT"
+          echo "deb_arm64_url=$DEB_ARM64_URL" >> "$GITHUB_OUTPUT"
+          echo "deb_arm64_name=$DEB_ARM64_NAME" >> "$GITHUB_OUTPUT"
 
           if [ "$LATEST_TAG" != "$PUBLISHED_TAG" ] || [ "${{ github.event.inputs.force_rebuild }}" = "true" ]; then
             echo "should_build=true" >> "$GITHUB_OUTPUT"
@@ -76,19 +86,24 @@ jobs:
         run: |
           mkdir -p repo/pool/main/h/harmonoid
           mkdir -p repo/dists/stable/main/binary-amd64
+          mkdir -p repo/dists/stable/main/binary-arm64
 
-          curl -fL "${{ steps.check_version.outputs.deb_url }}" -o "repo/pool/main/h/harmonoid/${{ steps.check_version.outputs.deb_name }}"
+          curl -fL "${{ steps.check_version.outputs.deb_amd64_url }}" -o "repo/pool/main/h/harmonoid/${{ steps.check_version.outputs.deb_amd64_name }}"
+          curl -fL "${{ steps.check_version.outputs.deb_arm64_url }}" -o "repo/pool/main/h/harmonoid/${{ steps.check_version.outputs.deb_arm64_name }}"
 
           cd repo
-          apt-ftparchive packages pool/main > dists/stable/main/binary-amd64/Packages
+          apt-ftparchive --arch amd64 packages pool/main > dists/stable/main/binary-amd64/Packages
           gzip -9c dists/stable/main/binary-amd64/Packages > dists/stable/main/binary-amd64/Packages.gz
+
+          apt-ftparchive --arch arm64 packages pool/main > dists/stable/main/binary-arm64/Packages
+          gzip -9c dists/stable/main/binary-arm64/Packages > dists/stable/main/binary-arm64/Packages.gz
 
           cat << RELEASE_CONF > /tmp/apt-release.conf
           APT::FTPArchive::Release::Origin "Harmonoid Unofficial APT";
           APT::FTPArchive::Release::Label "Harmonoid APT Repository";
           APT::FTPArchive::Release::Suite "stable";
           APT::FTPArchive::Release::Codename "stable";
-          APT::FTPArchive::Release::Architectures "amd64";
+          APT::FTPArchive::Release::Architectures "amd64 arm64";
           APT::FTPArchive::Release::Components "main";
           APT::FTPArchive::Release::Description "Unofficial signed APT repository for Harmonoid";
           RELEASE_CONF
@@ -102,12 +117,14 @@ jobs:
           gpg --dearmor < ../keys/harmonoid-archive-keyring.asc > ./harmonoid-archive-keyring.gpg
           echo "${{ steps.check_version.outputs.latest_tag }}" > ./version.txt
 
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+
           cat << SOURCES_FILE > ./harmonoid.sources
           Types: deb
-          URIs: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          URIs: https://${{ github.repository_owner }}.github.io/${REPO_NAME}
           Suites: stable
           Components: main
-          Architectures: amd64
+          Architectures: amd64 arm64
           Signed-By: /etc/apt/keyrings/harmonoid-archive-keyring.gpg
           SOURCES_FILE
 
