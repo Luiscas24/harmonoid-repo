@@ -50,10 +50,26 @@ jobs:
           DEB_AMD64_NAME=$(basename "$DEB_AMD64_URL")
           DEB_ARM64_NAME=$(basename "$DEB_ARM64_URL")
 
+                    RPM_X86_64_URL=$(echo "$LATEST_JSON" | jq -r '.assets[] | select(.name | endswith(".rpm") and (contains("amd64") or contains("x86_64"))) | .browser_download_url' | head -n 1)
+          RPM_AARCH64_URL=$(echo "$LATEST_JSON" | jq -r '.assets[] | select(.name | endswith(".rpm") and (contains("arm64") or contains("aarch64"))) | .browser_download_url' | head -n 1)
+
+          if [ -z "$RPM_X86_64_URL" ] || [ "$RPM_X86_64_URL" = "null" ]; then
+            echo "No se encontró ningún paquete .rpm x86_64 en el último release."
+            exit 1
+          fi
+
+          if [ -z "$RPM_AARCH64_URL" ] || [ "$RPM_AARCH64_URL" = "null" ]; then
+            echo "No se encontró ningún paquete .rpm aarch64 en el último release."
+            exit 1
+          fi
+
+          RPM_X86_64_NAME=$(basename "$RPM_X86_64_URL")
+          RPM_AARCH64_NAME=$(basename "$RPM_AARCH64_URL")
+
           REPO_NAME="${GITHUB_REPOSITORY#*/}"
           PUBLISHED_TAG=$(curl -fsSL "https://${{ github.repository_owner }}.github.io/${REPO_NAME}/version.txt" 2>/dev/null || echo "none")
 
-          echo "Última versión en Harmonoid: $LATEST_TAG ($DEB_AMD64_NAME y $DEB_ARM64_NAME)"
+          echo "Última versión en Harmonoid: $LATEST_TAG ($DEB_AMD64_NAME, $DEB_ARM64_NAME, $RPM_X86_64_NAME y $RPM_AARCH64_NAME)"
           echo "Versión publicada actualmente: $PUBLISHED_TAG"
 
           echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
@@ -61,6 +77,10 @@ jobs:
           echo "deb_amd64_name=$DEB_AMD64_NAME" >> "$GITHUB_OUTPUT"
           echo "deb_arm64_url=$DEB_ARM64_URL" >> "$GITHUB_OUTPUT"
           echo "deb_arm64_name=$DEB_ARM64_NAME" >> "$GITHUB_OUTPUT"
+          echo "rpm_x86_64_url=$RPM_X86_64_URL" >> "$GITHUB_OUTPUT"
+          echo "rpm_x86_64_name=$RPM_X86_64_NAME" >> "$GITHUB_OUTPUT"
+          echo "rpm_aarch64_url=$RPM_AARCH64_URL" >> "$GITHUB_OUTPUT"
+          echo "rpm_aarch64_name=$RPM_AARCH64_NAME" >> "$GITHUB_OUTPUT"
 
           if [ "$LATEST_TAG" != "$PUBLISHED_TAG" ] || [ "${{ github.event.inputs.force_rebuild }}" = "true" ]; then
             echo "should_build=true" >> "$GITHUB_OUTPUT"
@@ -68,11 +88,11 @@ jobs:
             echo "should_build=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Install APT repository tools
+      - name: Install repository tools (APT & RPM)
         if: steps.check_version.outputs.should_build == 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y apt-utils dpkg-dev gnupg
+          sudo apt-get install -y apt-utils dpkg-dev gnupg createrepo-c rpm
 
       - name: Import GPG private key
         if: steps.check_version.outputs.should_build == 'true'
@@ -136,6 +156,42 @@ jobs:
           Architectures: amd64 arm64
           Signed-By: /etc/apt/keyrings/harmonoid-archive-keyring.gpg
           SOURCES_FILE
+
+      - name: Download official .rpm and build YUM/DNF structure
+        if: steps.check_version.outputs.should_build == 'true'
+        run: |
+          mkdir -p repo/rpm/x86_64/Packages
+          mkdir -p repo/rpm/aarch64/Packages
+
+          curl -fL "${{ steps.check_version.outputs.rpm_x86_64_url }}" -o "repo/rpm/x86_64/Packages/${{ steps.check_version.outputs.rpm_x86_64_name }}"
+          curl -fL "${{ steps.check_version.outputs.rpm_aarch64_url }}" -o "repo/rpm/aarch64/Packages/${{ steps.check_version.outputs.rpm_aarch64_name }}"
+
+          # Configurar firma GPG no interactiva para rpm --addsign
+          cat << RPM_MACROS > ~/.rpmmacros
+          %_signature gpg
+          %_gpg_name $KEY_FPR
+          %_gpgbin /usr/bin/gpg
+          %_gpg_sign_cmd %{__gpg} gpg --batch --no-verbose --no-armor --no-secmem-warning -u "%{_gpg_name}" -sbo %{__signature_filename} %{__plaintext_filename}
+          RPM_MACROS
+
+          # Firmar cada .rpm y generar metadatos repodata por arquitectura
+          for ARCH in x86_64 aarch64; do
+            rpm --addsign repo/rpm/${ARCH}/Packages/*.rpm
+            createrepo_c repo/rpm/${ARCH}
+            gpg --batch --yes --default-key "$KEY_FPR" --detach-sign --armor repo/rpm/${ARCH}/repodata/repomd.xml
+          done
+
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+
+          cat << YUM_REPO > repo/harmonoid.repo
+          [harmonoid]
+          name=Harmonoid Unofficial RPM Repository
+          baseurl=https://${{ github.repository_owner }}.github.io/${REPO_NAME}/rpm/\$basearch
+          enabled=1
+          gpgcheck=1
+          repo_gpgcheck=1
+          gpgkey=https://${{ github.repository_owner }}.github.io/${REPO_NAME}/harmonoid-archive-keyring.asc
+          YUM_REPO
 
       - name: Generate directory listing (ftp.debian style)
         if: steps.check_version.outputs.should_build == 'true'
