@@ -25,7 +25,7 @@ Repositorio comunitario, automatizado y firmado con GPG en formatos **APT** (`.d
 
 1. **Importar la llave pública GPG y añadir la fuente del repositorio (formato DEB822):**
    ```bash
-   BASE="https://github.io"
+   BASE="https://luiscas24.github.io"
    REPO="\$BASE/harmonoid-repo"
 
    sudo mkdir -p /etc/apt/keyrings
@@ -45,7 +45,7 @@ Repositorio comunitario, automatizado y firmado con GPG en formatos **APT** (`.d
 
 1. **Añadir la configuración del repositorio firmado:**
    ```bash
-   BASE="https://github.io"
+   BASE="https://luiscas24.github.io"
    REPO="\$BASE/harmonoid-repo"
 
    sudo curl -fsSL "\$REPO/harmonoid.repo" -o /etc/yum.repos.d/harmonoid.repo

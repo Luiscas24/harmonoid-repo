@@ -25,7 +25,7 @@ Unofficial, automated, and GPG-signed **APT** (`.deb`) and **YUM/DNF** (`.rpm`) 
 
 1. **Import the GPG public key and add the repository source (DEB822 format):**
    ```bash
-   BASE="https://github.io"
+   BASE="https://luiscas24.github.io"
    REPO="\$BASE/harmonoid-repo"
 
    sudo mkdir -p /etc/apt/keyrings
@@ -45,7 +45,7 @@ Unofficial, automated, and GPG-signed **APT** (`.deb`) and **YUM/DNF** (`.rpm`) 
 
 1. **Add the signed repository configuration:**
    ```bash
-   BASE="https://github.io"
+   BASE="https://luiscas24.github.io"
    REPO="\$BASE/harmonoid-repo"
 
    sudo curl -fsSL "\$REPO/harmonoid.repo" -o /etc/yum.repos.d/harmonoid.repo
